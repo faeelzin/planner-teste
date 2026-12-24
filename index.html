@@ -2502,6 +2502,7 @@ function rvReorganizeOverdue(){
   var dayCount={};
 
   RV_ITEMS.forEach(function(item){
+       if(item.frozenAt) return;
     var next=rvNextStep(item);
     if(next<0) return; // ciclo já concluído
     var due=rvNextDue(item);
@@ -2805,7 +2806,7 @@ var overdue=[],dueToday=[],upcoming=[],allDone=[],frozen=[];
     if(hideRepeat&&item.repeating) return;
     if(item.frozenAt){ frozen.push({item:item}); return; }
     var next=rvNextStep(item);
-    if(next<0){ allDone.push
+    if(next<0){ allDone.push({item:item}); return; }
     var due=rvNextDue(item);
     var diff=rvDaysDiff(due);
     var entry={item:item,diff:diff,stepIdx:next,due:due};
@@ -2867,7 +2868,7 @@ var stepIdx=(isAllDone||isFrozen)?-1:entry.stepIdx;
         '<div class="rv-next-days">'+(lockedDays>0?'há '+lockedDays+' dia'+(lockedDays>1?'s':''):'desde hoje')+'</div>'+
         '<button class="rv-done-btn" style="background:#475569" onclick="rvUnfreeze('+item.id+')">🔓 Destravar</button>';
     } else if(isAllDone){
-      rightHtml=
+      rightHtml='<div class="rv-next-date" style="color:#059669;font-size:14px">✅ Completo</div>'+
         '<button class="rv-done-btn" style="background:#f59e0b" onclick="rvResetCycle('+item.id+')">🔁 Reiniciar ciclo</button>';
     } else {
       var nextTxt,nextColor,daysTxt;
@@ -2998,7 +2999,7 @@ var comments=item.comments||[];
     return;
   }
   if(sortMode){
-    var pending
+    var pending=overdue.concat(dueToday,upcoming);
     var list=[],title='',emoji='',badge='',emptyMsg='';
     if(sortMode==='atrasadas'){
       // só as atrasadas, da que está há MAIS dias de atraso para a menos
@@ -3347,7 +3348,7 @@ function resReviewInfoHtml(topicName,discCode){
   if(!rvItem) return '';
   if(rvItem.frozenAt) return '<div class="res-topic-review" style="color:#475569">🔒 Revisão travada</div>';
   var next=rvNextStep(rvItem);
-  if(next<0) return '<div
+  if(next<0) return '<div class="res-topic-review" style="color:#059669">✅ Ciclo de revisão completo</div>';
   var due=rvNextDue(rvItem);
   var diff=rvDaysDiff(due);
   var txt,color;
