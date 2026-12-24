@@ -455,10 +455,13 @@ button,.tb{font-family:'Outfit',sans-serif}
 .rv-mat-comment .rv-comment-meta{color:#6366f1}
   .rv-add-btn{background:#6366f1;color:#fff;border:none;border-radius:8px;padding:8px 18px;font-family:'Outfit',sans-serif;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;height:36px}
 .rv-add-btn:hover{background:#4f46e5}
-.rv-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
+.rv-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:18px}
 .rv-stat{background:#fff;border:1px solid var(--bdr);border-radius:10px;padding:12px;text-align:center}
 .rv-stat-val{font-family:'Outfit',sans-serif;font-size:22px;font-weight:700}
 .rv-stat-lbl{font-size:10px;color:var(--txt2);margin-top:2px}
+  .rv-stat-lock{cursor:pointer;font-family:inherit}
+.rv-stat-lock.on{border-color:#475569;background:#f1f5f9}
+.rv-card.frozen{background:#f8fafc;border-left:4px solid #94a3b8}
 .rv-section{margin-bottom:20px}
 .rv-section-title{font-family:'Outfit',sans-serif;font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 0;border-bottom:2px solid var(--bdr)}
 .rv-section-cnt{font-family:'Outfit',sans-serif;font-size:11px;background:var(--bdr);padding:2px 8px;border-radius:20px;color:var(--txt2)}
@@ -550,7 +553,7 @@ button,.tb{font-family:'Outfit',sans-serif}
 .rv-us-manual{background:#ffedd5;color:#9a3412}
 .rv-comment-add button{background:#f59e0b;color:#fff;border:none;border-radius:7px;padding:6px 12px;font-family:'Outfit',sans-serif;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
 .rv-comment-add button:hover{background:#d97706}
-@media(max-width:700px){.rv-form{grid-template-columns:1fr 1fr}.rv-stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.rv-form{grid-template-columns:1fr 1fr}.rv-stats{grid-template-columns:repeat(2,1fr)}.rv-stat-lock{grid-column:1/-1}}
 @media(max-width:500px){.rv-form{grid-template-columns:1fr}}
   .rv-agenda-box{background:#fff;border:1px solid var(--bdr);border-radius:12px;margin-bottom:18px;overflow:hidden}
 .rv-agenda-toggle{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;cursor:pointer;font-family:'Outfit',sans-serif;font-size:13px;font-weight:700;color:#6366f1;user-select:none}
@@ -633,8 +636,9 @@ button,.tb{font-family:'Outfit',sans-serif}
         <option value="">↕️ Ordem padrão</option>
         <option value="atrasadas">⚠️ Atrasadas há mais tempo</option>
         <option value="semrevisar">⏳ Há mais tempo sem revisar</option>
-        <option value="maislonge">📆 Mais longe de revisar</option>
-      </select>
+<option value="maislonge">📆 Mais longe de revisar</option>
+        <option value="travadas">🔒 Matérias travadas</option>
+          </select>
       <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--txt2);cursor:pointer"><input type="checkbox" id="rvOnlyRepeat" onchange="if(this.checked)document.getElementById('rvHideRepeat').checked=false;rvRender()"> 🔁 Somente ciclos repetidos</label>
       <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--txt2);cursor:pointer"><input type="checkbox" id="rvHideRepeat" onchange="if(this.checked)document.getElementById('rvOnlyRepeat').checked=false;rvRender()"> 🙈 Ocultar ciclos repetidos</label>
     </div>
@@ -2533,6 +2537,29 @@ function rvReorganizeOverdue(){
 alert('✅ '+overdueEntries.length+' revisão(ões) atrasada(s) foram redistribuídas para os próximos dias (1 matéria por dia).');
 }
 
+// ── TRAVAR / DESTRAVAR ──
+function rvFreeze(id){
+  var item=RV_ITEMS.find(function(x){ return x.id===id; }); if(!item) return;
+  item.frozenAt=rvToday();
+  rvSave(); rvPersistItem(item); rvRender();
+}
+function rvUnfreeze(id){
+  var item=RV_ITEMS.find(function(x){ return x.id===id; }); if(!item) return;
+  var next=rvNextStep(item);
+  if(next>=0){
+    // retoma com o prazo que faltava ao travar (se já estava atrasada, volta para hoje)
+    var left=Math.max(0,Math.round((rvNextDue(item)-item.frozenAt)/86400000));
+    item.steps[next].targetDate=rvDayStart(rvAddDays(rvToday(),left)+43200000);
+  }
+  delete item.frozenAt;
+  rvSave(); rvPersistItem(item); rvRender();
+}
+function rvToggleFrozenView(){
+  var sel=document.getElementById('rvSortMode');
+  sel.value=sel.value==='travadas'?'':'travadas';
+  rvRender();
+}
+
 function rvDelete(id){
   var btn=document.getElementById('rvdel-'+id); if(!btn) return;
   if(btn.dataset.armed==='1'){
@@ -2666,6 +2693,7 @@ function rvItemsDueOn(dateMs){
   var day=rvDayStart(dateMs);
   var out=[];
   RV_ITEMS.forEach(function(item){
+    if(item.frozenAt) return;
     var next=rvNextStep(item);
     if(next<0) return; // ciclo já concluído, sem próxima revisão
     var due=rvNextDue(item);
@@ -2766,15 +2794,18 @@ function rvRender(){
   var filtDisc=(document.getElementById('rvFiltDisc')||{}).value||'';
 var hideRepeat=document.getElementById('rvHideRepeat')&&document.getElementById('rvHideRepeat').checked;
   var onlyRepeat=document.getElementById('rvOnlyRepeat')&&document.getElementById('rvOnlyRepeat').checked;
-  var overdue=[],dueToday=[],upcoming=[],allDone=[];
+var overdue=[],dueToday=[],upcoming=[],allDone=[],frozen=[];
+  var activeTotal=RV_ITEMS.filter(function(x){ return !x.frozenAt; }).length;
+  var frozenTotal=RV_ITEMS.length-activeTotal;
 
   RV_ITEMS.forEach(function(item){
     if(q&&!item.topic.toLowerCase().includes(q)&&!(item.note||'').toLowerCase().includes(q)) return;
     if(filtDisc&&item.disc!==filtDisc) return;
        if(onlyRepeat&&!item.repeating) return;
     if(hideRepeat&&item.repeating) return;
+    if(item.frozenAt){ frozen.push({item:item}); return; }
     var next=rvNextStep(item);
-    if(next<0){ allDone.push({item:item}); return; }
+    if(next<0){ allDone.push
     var due=rvNextDue(item);
     var diff=rvDaysDiff(due);
     var entry={item:item,diff:diff,stepIdx:next,due:due};
@@ -2787,26 +2818,29 @@ var hideRepeat=document.getElementById('rvHideRepeat')&&document.getElementById(
   // Stats
   var statsEl=document.getElementById('rvStats');
   if(statsEl){
-    var pct=RV_ITEMS.length?Math.round(allDone.length/RV_ITEMS.length*100):0;
+var pct=activeTotal?Math.round(allDone.length/activeTotal*100):0;
+    var lockOn=(document.getElementById('rvSortMode')||{}).value==='travadas';
     statsEl.innerHTML=
       '<div class="rv-stat"><div class="rv-stat-val" style="color:#dc2626">'+overdue.length+'</div><div class="rv-stat-lbl">Atrasadas</div></div>'+
       '<div class="rv-stat"><div class="rv-stat-val" style="color:#6366f1">'+dueToday.length+'</div><div class="rv-stat-lbl">Para hoje</div></div>'+
       '<div class="rv-stat"><div class="rv-stat-val" style="color:#d97706">'+upcoming.length+'</div><div class="rv-stat-lbl">Próximas</div></div>'+
-      '<div class="rv-stat"><div class="rv-stat-val" style="color:#059669">'+allDone.length+'/'+RV_ITEMS.length+'</div><div class="rv-stat-lbl">Ciclos completos</div>'+
-      '<div style="height:4px;background:var(--bdr);border-radius:2px;margin-top:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#059669;border-radius:2px;transition:width .4s"></div></div></div>';
+      '<div class="rv-stat"><div class="rv-stat-val" style="color:#059669">'+allDone.length+'/'+activeTotal+'</div><div class="rv-stat-lbl">Ciclos completos</div>'+
+      '<div style="height:4px;background:var(--bdr);border-radius:2px;margin-top:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#059669;border-radius:2px;transition:width .4s"></div></div></div>'+
+      '<button type="button" class="rv-stat rv-stat-lock'+(lockOn?' on':'')+'" onclick="rvToggleFrozenView()"><div class="rv-stat-val" style="color:#475569">'+frozenTotal+'</div><div class="rv-stat-lbl">🔒 Travadas</div></button>';
   }
 
   var con=document.getElementById('rvContent'); if(!con) return;
   con.innerHTML='';
 
-  function makeCard(entry,isAllDone){
+function makeCard(entry,isAllDone){
     var item=entry.item;
+    var isFrozen=!!item.frozenAt;
     var disc=item.disc?gD(item.disc):null;
     var discColor=disc?disc.color:'#9ca3af';
     var discName=disc?disc.name:(item.disc||'');
-    var diff=isAllDone?null:entry.diff;
-    var stepIdx=isAllDone?-1:entry.stepIdx;
-    var due=isAllDone?null:entry.due;
+var diff=(isAllDone||isFrozen)?null:entry.diff;
+var stepIdx=(isAllDone||isFrozen)?-1:entry.stepIdx;
+  var due=isAllDone?null:entry.due;
 
     // steps pills
     var stepsHtml=RV_STEPS.map(function(days,i){
@@ -2827,8 +2861,13 @@ var hideRepeat=document.getElementById('rvHideRepeat')&&document.getElementById(
 
     // right side labels
     var rightHtml='';
-    if(isAllDone){
-      rightHtml='<div class="rv-next-date" style="color:#059669;font-size:14px">✅ Completo</div>'+
+    if(isFrozen){
+      var lockedDays=-rvDaysDiff(item.frozenAt);
+      rightHtml='<div class="rv-next-date" style="color:#475569;font-size:14px">🔒 Travada</div>'+
+        '<div class="rv-next-days">'+(lockedDays>0?'há '+lockedDays+' dia'+(lockedDays>1?'s':''):'desde hoje')+'</div>'+
+        '<button class="rv-done-btn" style="background:#475569" onclick="rvUnfreeze('+item.id+')">🔓 Destravar</button>';
+    } else if(isAllDone){
+      rightHtml=
         '<button class="rv-done-btn" style="background:#f59e0b" onclick="rvResetCycle('+item.id+')">🔁 Reiniciar ciclo</button>';
     } else {
       var nextTxt,nextColor,daysTxt;
@@ -2855,7 +2894,8 @@ var hideRepeat=document.getElementById('rvHideRepeat')&&document.getElementById(
         '<div class="rv-next-date" style="color:'+nextColor+'">'+nextTxt+'</div>'+
         '<div class="rv-next-days">'+daysTxt+'</div>'+
         '<details style="margin-top:4px"><summary style="font-size:9px;color:var(--txt2);cursor:pointer">Ver agenda</summary>'+schedHtml+'</details>'+
-        '<button class="rv-done-btn" onclick="rvMarkStep('+item.id+','+stepIdx+')">'+(diff<=0?'✅ Revisei!':'✅ Revisar')+'</button>';
+        '<button class="rv-done-btn" onclick="rvMarkStep('+item.id+','+stepIdx+')">'+(diff<=0?'✅ Revisei!':'✅ Revisar')+'</button>'+
+        '<button class="rv-edit-btn" onclick="rvFreeze('+item.id+')">🔒 Travar</button>';
     }
 
 var comments=item.comments||[];
@@ -2910,7 +2950,7 @@ var comments=item.comments||[];
 
     var card=document.createElement('div');
     card.id='rvcard-'+item.id;
-    card.className='rv-card'+(diff!==null&&diff<0?' overdue':diff===0?' today':isAllDone?' done-all':'');
+    card.className='rv-card'+(isFrozen?' frozen':diff!==null&&diff<0?' overdue':diff===0?' today':isAllDone?' done-all':'')
     card.innerHTML=
       '<div class="rv-card-left">'+
         rvAlertsHtml(item)+
@@ -2946,8 +2986,19 @@ var comments=item.comments||[];
 
     // ── FILTRO / ORDENAÇÃO ESPECIAL (atrasadas / sem revisar / mais longe) ──
   var sortMode=(document.getElementById('rvSortMode')||{}).value||'';
+  if(sortMode==='travadas'){
+    var secT=document.createElement('div'); secT.className='rv-section';
+    secT.innerHTML='<div class="rv-section-title">🔒 Matérias travadas<span class="rv-section-cnt">'+frozen.length+'</span></div>';
+    if(!frozen.length) secT.innerHTML+='<div class="rv-empty">Nenhuma matéria travada. Use “Travar” em uma revisão para tirá-la da fila.</div>';
+    frozen.sort(function(a,b){ return a.item.frozenAt-b.item.frozenAt; });
+    frozen.forEach(function(e){ secT.appendChild(makeCard(e,false)); });
+    con.appendChild(secT);
+    var ag=document.getElementById('rvAgendaPanel');
+    if(ag&&ag.classList.contains('open')) rvRenderAgendaGrid();
+    return;
+  }
   if(sortMode){
-    var pending=overdue.concat(dueToday,upcoming);
+    var pending
     var list=[],title='',emoji='',badge='',emptyMsg='';
     if(sortMode==='atrasadas'){
       // só as atrasadas, da que está há MAIS dias de atraso para a menos
@@ -3294,8 +3345,9 @@ function resFindReviewItem(topicName,discCode){
 function resReviewInfoHtml(topicName,discCode){
   var rvItem=resFindReviewItem(topicName,discCode);
   if(!rvItem) return '';
+  if(rvItem.frozenAt) return '<div class="res-topic-review" style="color:#475569">🔒 Revisão travada</div>';
   var next=rvNextStep(rvItem);
-  if(next<0) return '<div class="res-topic-review" style="color:#059669">✅ Ciclo de revisão completo</div>';
+  if(next<0) return '<div
   var due=rvNextDue(rvItem);
   var diff=rvDaysDiff(due);
   var txt,color;
