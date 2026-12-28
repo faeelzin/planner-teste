@@ -3616,5 +3616,39 @@ function resToggleSub(key){ resOpenSubs[key]=!resOpenSubs[key]; resRender(); }
 })();
 
 </script>
+  <style>
+  #rvStats .rv-stat{cursor:pointer}
+</style>
+<script>
+(function(){
+  var ALVOS={'Atrasadas':'Atrasadas','Para hoje':'Para revisar hoje','Próximas':'Próximas revisões','Ciclos completos':'Ciclos completos'};
+  var stats=document.getElementById('rvStats');
+  if(!stats) return;
+
+  stats.addEventListener('click',function(ev){
+    var card=ev.target.closest('.rv-stat');
+    if(!card||card.classList.contains('rv-stat-lock')) return;
+    var lbl=card.querySelector('.rv-stat-lbl');
+    var titulo=lbl&&ALVOS[lbl.textContent.trim()];
+    if(!titulo) return;
+
+    // se houver ordenação especial ligada, volta à visão normal
+    var sel=document.getElementById('rvSortMode');
+    if(sel&&sel.value){ sel.value=''; rvRender(); }
+
+    var secao=Array.prototype.find.call(
+      document.querySelectorAll('#rvContent .rv-section'),
+      function(s){
+        var t=s.querySelector('.rv-section-title');
+        return t&&t.textContent.indexOf(titulo)>-1;
+      });
+    if(!secao) return; // nada nessa categoria
+
+    var topo=document.querySelector('.top-fixed');
+    var folga=(topo?topo.offsetHeight:0)+10;
+    window.scrollTo({top:secao.getBoundingClientRect().top+window.pageYOffset-folga,behavior:'smooth'});
+  });
+})();
+</script>
 </body>
 </html>
