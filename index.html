@@ -3739,6 +3739,11 @@ function resToggleSub(key){ resOpenSubs[key]=!resOpenSubs[key]; resRender(); }
     var remoto=s.val()||{};
     Object.keys(itens).forEach(function(id){ if(!remoto[id]) nuvem.child(id).set(itens[id]); });
     Object.assign(itens,remoto);
-    try{ localStorage.setItem(CHAVE,JSON.stringify(itens));
+    try{ localStorage.setItem(CHAVE,JSON.stringify(itens)); }catch(e){}
+    desenhar();
+  });
+  desenhar();
+})();
+</script>
 </body>
 </html>
