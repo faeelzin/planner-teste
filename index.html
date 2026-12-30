@@ -1237,6 +1237,7 @@ function startRealtimeSync(){
 const data=Object.assign({},raw);
     delete data.rv;
     delete data.res;
+        delete data.vis;
     const json=JSON.stringify(data);
     if(json===fbLastSentJson)return; // já é o que a própria pessoa acabou de enviar
     applyStateData(data);
@@ -3650,5 +3651,94 @@ function resToggleSub(key){ resOpenSubs[key]=!resOpenSubs[key]; resRender(); }
   });
 })();
 </script>
+<!-- ABA VISUALIZADAS: colar logo antes de </body> -->
+<style>
+.vis-box{max-width:900px;margin:0 auto}
+.vis-box textarea{width:100%;box-sizing:border-box;height:60px;border:1px solid var(--bdr);border-radius:8px;padding:8px}
+.vis-box button{border:1px solid #6366f1;background:#fff;color:#6366f1;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px}
+.vis-item{background:#fff;border:1px solid var(--bdr);border-radius:10px;padding:12px;margin-top:8px;font-size:12px}
+.vis-linha{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.vis-linha label{margin-left:auto;cursor:pointer}
+.vis-texto{white-space:pre-wrap;margin-top:8px;line-height:1.5}
+</style>
+<script>
+(function(){
+  var CHAVE='rfy_visualizadas', itens={};
+  var nuvem=(typeof fbEnabled!=='undefined'&&fbEnabled&&fbRef)?fbRef.child('vis'):null;
+  try{ itens=JSON.parse(localStorage.getItem(CHAVE))||{}; }catch(e){}
+
+  var aba=document.createElement('button');
+  aba.className='tb'; aba.textContent='👁 Visualizadas';
+  aba.onclick=function(){ sw('visualizadas',aba); desenhar(); };
+  document.querySelector('.tabs').appendChild(aba);
+
+  var painel=document.createElement('div');
+  painel.className='tp'; painel.id='tp-visualizadas';
+  painel.innerHTML='<div class="vis-box"><textarea placeholder="Cole aqui o que você copiou na extensão" aria-label="Dados da extensão"></textarea>'+
+    '<button type="button">Importar questões</button> <span role="status"></span><h4></h4><div></div></div>';
+  document.querySelector('.cnt').appendChild(painel);
+  var campo=painel.querySelector('textarea'), aviso=painel.querySelector('span'),
+      titulo=painel.querySelector('h4'), lista=painel.querySelector('h4+div');
+
+  function el(tag,texto,classe){ var e=document.createElement(tag); e.textContent=texto||''; if(classe)e.className=classe; return e; }
+  function gravar(id,item){
+    itens[id]=item;
+    try{ localStorage.setItem(CHAVE,JSON.stringify(itens)); }catch(e){}
+    if(nuvem) nuvem.child(id).set(item).catch(function(){ aviso.textContent='Não salvou na nuvem, só neste navegador.'; });
+  }
+
+  painel.querySelector('button').onclick=function(){
+    var dados;
+    try{ dados=JSON.parse(campo.value); if(!Array.isArray(dados)) throw 0; }
+    catch(e){ aviso.textContent='Texto inválido. Use "Copiar para o site" na extensão e cole de novo.'; return; }
+    var novas=0;
+    dados.forEach(function(d){
+      if(!/^(qc|gran)$/.test(d.site)||!/^Q\d+$/.test(d.q)) return;
+      var id=d.site+'_'+d.q, antigo=itens[id];
+      if(antigo&&antigo.respondida) return; // já respondida: não volta
+      if(!antigo) novas++;
+      gravar(id,{site:d.site,q:d.q,data:d.data||'',obs:d.obs||'',enunciado:d.enunciado||(antigo&&antigo.enunciado)||''});
+    });
+    campo.value=''; aviso.textContent=novas+' questões novas.'; desenhar();
+  };
+
+  function desenhar(){
+    var ids=Object.keys(itens).filter(function(id){ return !itens[id].respondida; });
+    var abertos={};
+    lista.querySelectorAll('details[open]').forEach(function(d){ abertos[d.dataset.id]=true; });
+    titulo.textContent=ids.length+' para responder';
+    lista.textContent='';
+    ids.forEach(function(id){
+      var it=itens[id], caixa=el('div','','vis-item'), linha=el('div','','vis-linha');
+      linha.appendChild(el('strong',it.q));
+      linha.appendChild(el('span',(it.site==='qc'?'QC':'Gran')+' · '+it.data));
+      var copiar=el('button','Copiar enunciado'); copiar.type='button'; copiar.disabled=!it.enunciado;
+      copiar.onclick=function(){
+        navigator.clipboard.writeText(it.enunciado).then(function(){ copiar.textContent='Copiado ✓'; },
+          function(){ copiar.textContent='Falhou: copie abaixo'; });
+      };
+      linha.appendChild(copiar);
+      var rotulo=el('label'), check=document.createElement('input'); check.type='checkbox';
+      check.onchange=function(){
+        if(!confirm('Marcar '+it.q+' como respondida e tirar da lista?')){ check.checked=false; return; }
+        gravar(id,{respondida:true}); desenhar();
+      };
+      rotulo.appendChild(check); rotulo.appendChild(document.createTextNode(' Respondido'));
+      linha.appendChild(rotulo); caixa.appendChild(linha);
+      if(it.obs) caixa.appendChild(el('div',it.obs));
+      if(it.enunciado){
+        var det=document.createElement('details'); det.dataset.id=id; det.open=!!abertos[id];
+        det.appendChild(el('summary','Ver enunciado')); det.appendChild(el('div',it.enunciado,'vis-texto'));
+        caixa.appendChild(det);
+      } else caixa.appendChild(el('div','Sem enunciado: abra a questão no site de origem e copie de novo pela extensão.'));
+      lista.appendChild(caixa);
+    });
+  }
+
+  if(nuvem) nuvem.on('value',function(s){
+    var remoto=s.val()||{};
+    Object.keys(itens).forEach(function(id){ if(!remoto[id]) nuvem.child(id).set(itens[id]); });
+    Object.assign(itens,remoto);
+    try{ localStorage.setItem(CHAVE,JSON.stringify(itens));
 </body>
 </html>
